@@ -1,6 +1,6 @@
 # Privacy Policy - KeyFinder Chrome Extension
 
-**Last Updated:** April 7, 2026
+**Last Updated:** December 25, 2026
 
 ## Overview
 
@@ -17,7 +17,7 @@ The extension stores the following data locally on your device using Chrome's bu
 - **Search keywords**: User-configured keywords used to identify potential secrets on web pages.
 - **Scan findings**: When a potential secret is detected, the extension stores the pattern name, severity level, matched value, page URL, and domain where it was found.
 
-This data never leaves your device.
+The dashboard hides matched values, patterns, domains and URLs by default. This is a display setting. It does not encrypt browser storage. When details are visible, manual copies and downloads can include sensitive values. Hiding details again does not clear the clipboard or remove downloaded files.
 
 ## How Data is Processed
 
@@ -36,7 +36,7 @@ KeyFinder does **not** share any data with third parties. Specifically:
 
 ## Data Retention
 
-All stored data remains on your local device until you choose to delete it. You can clear all findings at any time using the "Clear All" button in the findings dashboard. Uninstalling the extension removes all stored data.
+The extension keeps up to 5,000 findings in local storage and removes the oldest entries when it reaches that limit. The dashboard lets you delete one finding or use **Clear history** to remove older entries or all loaded findings. The confirmation count includes findings hidden by filters. Entries saved after the dashboard loaded are kept. These actions leave your keyword preferences intact. Uninstalling the extension removes its local storage.
 
 ## Permissions
 

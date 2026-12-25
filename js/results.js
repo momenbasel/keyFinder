@@ -1,5 +1,7 @@
 let allFindings = [];
 let firstRenderDone = false;
+let revealed = false;
+let privacyTimer;
 
 const REDUCE_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -11,8 +13,15 @@ async function init() {
 
   renderSkeleton();
 
-  const response = await chrome.runtime.sendMessage({ type: "getFindings" });
-  allFindings = response.findings || [];
+  try {
+    const response = await chrome.runtime.sendMessage({ type: "getFindings" });
+    if (!Array.isArray(response?.findings)) throw new Error("Missing history");
+    allFindings = response.findings;
+  } catch {
+    document.getElementById("findingsBody").replaceChildren();
+    document.getElementById("historyStatus").textContent = "Could not read local history. Reload to try again.";
+    return;
+  }
 
   populateFilters();
   renderStats();
@@ -26,10 +35,17 @@ async function init() {
   document.getElementById("searchBox").addEventListener("input", renderFindings);
   document.getElementById("exportJsonBtn").addEventListener("click", exportJson);
   document.getElementById("exportCsvBtn").addEventListener("click", exportCsv);
-  document.getElementById("clearBtn").addEventListener("click", clearAll);
+  document.getElementById("clearBtn").addEventListener("click", () => reviewHistory());
+  document.getElementById("privacyBtn").addEventListener("click", () => setReveal(!revealed));
+  window.addEventListener("blur", () => setReveal(false));
+  window.addEventListener("pagehide", () => setReveal(false));
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) setReveal(false);
+  });
 
   const searchBox = document.getElementById("searchBox");
   document.addEventListener("keydown", (e) => {
+    if (document.getElementById("historyDialog").open) return;
     const tag = document.activeElement && document.activeElement.tagName;
     const typing = tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA";
     if (e.key === "/" && !typing) {
@@ -39,8 +55,29 @@ async function init() {
       searchBox.value = "";
       renderFindings();
       searchBox.blur();
+    } else if (e.key === "Escape") {
+      setReveal(false);
     }
   });
+}
+
+function setReveal(show) {
+  if (show === revealed) return;
+  revealed = show;
+  clearTimeout(privacyTimer);
+  if (revealed) {
+    privacyTimer = setTimeout(() => setReveal(false), 30000);
+  } else {
+    document.getElementById("searchBox").value = "";
+  }
+  document.querySelector(".privacy-bar").classList.toggle("revealed", revealed);
+  document.querySelector(".findings-table").classList.toggle("masked", !revealed);
+  document.getElementById("privacyTitle").textContent = revealed ? "Sensitive details visible" : "Sensitive details hidden";
+  document.getElementById("privacyNote").textContent = revealed
+    ? "Details hide after 30 seconds or when you leave. Copies and downloads remain unmasked."
+    : "Matches, patterns, domains and URLs are hidden. Copy and downloads are off.";
+  document.getElementById("privacyBtn").textContent = revealed ? "Hide now" : "Reveal for 30s";
+  renderFindings();
 }
 
 /* eased count-up for stat numerals */
@@ -71,7 +108,7 @@ function renderSkeleton() {
     const tr = document.createElement("tr");
     tr.className = "skl-row";
     const td = document.createElement("td");
-    td.colSpan = 10;
+    td.colSpan = 6;
     const bar = document.createElement("div");
     bar.className = "skl " + widths[i % widths.length];
     td.appendChild(bar);
@@ -90,7 +127,10 @@ function getFiltered() {
     if (severity !== "all" && f.severity !== severity) return false;
     if (type !== "all" && f.type !== type) return false;
     if (provider !== "all" && f.provider !== provider) return false;
-    if (search && !JSON.stringify(f).toLowerCase().includes(search)) return false;
+    if (search) {
+      const fields = revealed ? f : [f.severity, f.provider, f.type];
+      if (!JSON.stringify(fields).toLowerCase().includes(search)) return false;
+    }
     return true;
   });
 }
@@ -100,20 +140,26 @@ function populateFilters() {
   const providers = [...new Set(allFindings.map((f) => f.provider))].sort();
 
   const typeSelect = document.getElementById("typeFilter");
+  const previousType = typeSelect.value;
+  typeSelect.options.length = 1;
   for (const t of types) {
     const opt = document.createElement("option");
     opt.value = t;
     opt.textContent = t;
     typeSelect.appendChild(opt);
   }
+  if (types.includes(previousType)) typeSelect.value = previousType;
 
   const providerSelect = document.getElementById("providerFilter");
+  const previousProvider = providerSelect.value;
+  providerSelect.options.length = 1;
   for (const p of providers) {
     const opt = document.createElement("option");
     opt.value = p;
     opt.textContent = p;
     providerSelect.appendChild(opt);
   }
+  if (providers.includes(previousProvider)) providerSelect.value = previousProvider;
 }
 
 function renderStats() {
@@ -134,7 +180,7 @@ function renderStats() {
     { label: "Domains", value: domains, cls: "stat-domains", filter: null },
   ];
   for (const s of stats) {
-    const el = document.createElement("div");
+    const el = document.createElement(s.filter ? "button" : "div");
     el.className = `stat-item ${s.cls}`;
 
     const top = document.createElement("span");
@@ -170,6 +216,7 @@ function syncStatActive() {
   const current = document.getElementById("severityFilter").value;
   document.querySelectorAll(".stat-item[data-filter]").forEach((el) => {
     el.classList.toggle("active", el.dataset.filter === current);
+    el.setAttribute("aria-pressed", String(el.dataset.filter === current));
   });
 }
 
@@ -183,13 +230,17 @@ function renderFindings() {
 
   updateMeta(filtered.length);
   syncStatActive();
+  document.getElementById("privacyBtn").disabled = allFindings.length === 0;
+  document.getElementById("clearBtn").disabled = allFindings.length === 0;
+  document.getElementById("exportJsonBtn").disabled = !revealed || !filtered.length;
+  document.getElementById("exportCsvBtn").disabled = !revealed || !filtered.length;
 
   if (filtered.length === 0) {
     const title = document.getElementById("emptyTitle");
     const copy = document.getElementById("emptyCopy");
     if (allFindings.length === 0) {
       title.textContent = "No findings yet";
-      copy.textContent = "KeyFinder passively scans every page you visit. Browse around — leaked keys, tokens and credentials will surface here.";
+      copy.textContent = "This view has no saved findings. Sensitive details stay hidden by default.";
     } else {
       title.textContent = "No matches in view";
       copy.textContent = "The current filters hide every finding. Adjust or clear them to bring results back.";
@@ -222,43 +273,46 @@ function renderFindings() {
     tdProvider.textContent = f.provider || "-";
     tdProvider.className = "td-provider";
 
-    const tdPattern = document.createElement("td");
-    tdPattern.textContent = f.patternName || "-";
-    tdPattern.className = "td-pattern";
+    tr.append(tdNum, tdSev, tdProvider);
+    if (revealed) {
+      const tdPattern = document.createElement("td");
+      tdPattern.textContent = f.patternName || "-";
+      tdPattern.className = "td-pattern";
 
-    const tdMatch = document.createElement("td");
-    const matchCode = document.createElement("code");
-    matchCode.textContent = f.match || "-";
-    matchCode.className = "match-value";
-    matchCode.title = "click to copy\n" + (f.match || "");
-    matchCode.addEventListener("click", () => {
-      navigator.clipboard.writeText(f.match || "");
-      flashCopied(copyBtn);
-    });
-    tdMatch.appendChild(matchCode);
+      const tdMatch = document.createElement("td");
+      const matchCode = document.createElement("code");
+      matchCode.textContent = f.match || "-";
+      matchCode.className = "match-value";
+      tdMatch.appendChild(matchCode);
+      tr.append(tdPattern, tdMatch);
+    }
 
     const tdType = document.createElement("td");
     const typeBadge = document.createElement("span");
     typeBadge.className = "type-badge";
     typeBadge.textContent = f.type || "-";
     tdType.appendChild(typeBadge);
+    tr.appendChild(tdType);
 
-    const tdDomain = document.createElement("td");
-    tdDomain.textContent = f.domain || "-";
-    tdDomain.className = "td-domain";
+    if (revealed) {
+      const tdDomain = document.createElement("td");
+      tdDomain.textContent = f.domain || "-";
+      tdDomain.className = "td-domain";
 
-    const tdSource = document.createElement("td");
-    tdSource.className = "td-source";
-    if (f.url && f.url.startsWith("http")) {
-      const a = document.createElement("a");
-      a.href = f.url;
-      a.target = "_blank";
-      a.rel = "noopener";
-      a.textContent = truncateUrl(f.url, 30);
-      a.title = f.url;
-      tdSource.appendChild(a);
-    } else {
-      tdSource.textContent = f.url ? truncateUrl(f.url, 30) : "-";
+      const tdSource = document.createElement("td");
+      tdSource.className = "td-source";
+      if (f.url && /^https?:\/\//i.test(f.url)) {
+        const a = document.createElement("a");
+        a.href = f.url;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.textContent = truncateUrl(f.url, 30);
+        a.title = f.url;
+        tdSource.appendChild(a);
+      } else {
+        tdSource.textContent = f.url ? truncateUrl(f.url, 30) : "-";
+      }
+      tr.append(tdDomain, tdSource);
     }
 
     const tdTime = document.createElement("td");
@@ -268,40 +322,28 @@ function renderFindings() {
 
     const tdActions = document.createElement("td");
     tdActions.className = "td-actions";
-    const copyBtn = document.createElement("button");
-    copyBtn.className = "btn-icon";
-    copyBtn.textContent = "copy";
-    copyBtn.title = "Copy match value";
-    copyBtn.addEventListener("click", () => {
-      navigator.clipboard.writeText(f.match || "");
-      flashCopied(copyBtn);
-    });
+    if (revealed) {
+      const copyBtn = document.createElement("button");
+      copyBtn.className = "btn-icon";
+      copyBtn.textContent = "copy";
+      copyBtn.title = "Copy match value";
+      copyBtn.addEventListener("click", () => {
+        if (!revealed) return;
+        navigator.clipboard.writeText(f.match || "");
+        flashCopied(copyBtn);
+      });
+      tdActions.appendChild(copyBtn);
+    }
 
     const delBtn = document.createElement("button");
     delBtn.className = "btn-icon btn-icon-danger";
-    delBtn.textContent = "del";
-    delBtn.title = "Remove finding";
-    delBtn.addEventListener("click", async () => {
-      await chrome.runtime.sendMessage({ type: "removeFinding", findingId: f.id });
-      allFindings = allFindings.filter((x) => x.id !== f.id);
-      renderStats();
-      renderFindings();
-      renderTicker();
-    });
+    delBtn.textContent = "Delete";
+    delBtn.setAttribute("aria-label", `Delete finding ${i + 1}`);
+    delBtn.setAttribute("aria-haspopup", "dialog");
+    delBtn.addEventListener("click", () => reviewHistory(f, i + 1));
 
-    tdActions.appendChild(copyBtn);
     tdActions.appendChild(delBtn);
-
-    tr.appendChild(tdNum);
-    tr.appendChild(tdSev);
-    tr.appendChild(tdProvider);
-    tr.appendChild(tdPattern);
-    tr.appendChild(tdMatch);
-    tr.appendChild(tdType);
-    tr.appendChild(tdDomain);
-    tr.appendChild(tdSource);
-    tr.appendChild(tdTime);
-    tr.appendChild(tdActions);
+    tr.append(tdTime, tdActions);
     tbody.appendChild(tr);
   });
 }
@@ -347,14 +389,7 @@ function renderTicker() {
   }
   const latest = [...allFindings].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))[0];
   tickerText.innerHTML = "";
-  const head = document.createElement("span");
-  head.textContent = `${latest.provider || "unknown"} · ${latest.patternName || "match"} @ ${latest.domain || "—"} `;
-  tickerText.appendChild(head);
-  if (latest.match) {
-    const code = document.createElement("code");
-    code.textContent = truncateUrl(latest.match, 28);
-    tickerText.appendChild(code);
-  }
+  tickerText.textContent = `${latest.provider || "unknown"} · ${latest.type || "unknown"}`;
   ticker.hidden = false;
 }
 
@@ -377,6 +412,7 @@ function formatTime(ts) {
 }
 
 function exportJson() {
+  if (!revealed) return;
   const filtered = getFiltered();
   const blob = new Blob([JSON.stringify(filtered, null, 2)], { type: "application/json" });
   downloadBlob(blob, `keyfinder-findings-${Date.now()}.json`);
@@ -390,6 +426,7 @@ function csvSafe(value) {
 }
 
 function exportCsv() {
+  if (!revealed) return;
   const filtered = getFiltered();
   const headers = ["Severity", "Provider", "Pattern", "Match", "Type", "Domain", "URL", "Page URL", "Timestamp"];
   const rows = filtered.map((f) => [
@@ -417,11 +454,61 @@ function downloadBlob(blob, filename) {
   URL.revokeObjectURL(url);
 }
 
-async function clearAll() {
-  if (!confirm("Remove all findings?")) return;
-  await chrome.runtime.sendMessage({ type: "clearFindings" });
-  allFindings = [];
-  renderStats();
-  renderFindings();
-  renderTicker();
+function reviewHistory(row, number) {
+  const dialog = document.getElementById("historyDialog");
+  const age = document.getElementById("historyAge");
+  const cancel = document.getElementById("historyCancel");
+  const confirm = document.getElementById("historyConfirm");
+  const error = document.getElementById("historyError");
+  const status = document.getElementById("historyStatus");
+  const now = Date.now();
+  let ids;
+
+  function preview() {
+    const cutoff = now - Number(age.value) * 86400000;
+    const selected = row ? [row] : allFindings.filter((f) =>
+      age.value === "all" || (Number.isFinite(f.timestamp) && f.timestamp < cutoff)
+    );
+    ids = new Set(selected.map((f) => f.id));
+    const invalid = ids.size !== selected.length || selected.some((f) => !f.id);
+    error.textContent = invalid ? "Some findings lack a unique ID. Reload before deleting." : "";
+    confirm.disabled = invalid || !ids.size;
+    confirm.textContent = ids.size ? `Delete ${ids.size}` : "Delete";
+    document.getElementById("historyNote").textContent = row
+      ? "This permanently deletes one saved finding from this browser."
+      : `${ids.size} of ${allFindings.length} loaded findings will be permanently deleted, including any hidden by filters. New arrivals are kept.`;
+  }
+
+  status.textContent = "";
+  document.getElementById("historyTitle").textContent = row ? `Delete finding ${number}?` : "Clear local history";
+  document.getElementById("historyRange").hidden = Boolean(row);
+  age.value = "30";
+  age.onchange = preview;
+  cancel.onclick = () => dialog.close();
+  dialog.oncancel = (e) => {
+    if (cancel.disabled) e.preventDefault();
+  };
+  confirm.onclick = async () => {
+    confirm.disabled = cancel.disabled = age.disabled = true;
+    error.textContent = "";
+    try {
+      const result = await chrome.runtime.sendMessage({ type: "removeFindings", ids: [...ids] });
+      if (!result?.ok) throw new Error("Deletion failed");
+      allFindings = allFindings.filter((f) => !ids.has(f.id));
+      dialog.close();
+      setReveal(false);
+      populateFilters();
+      renderStats();
+      renderFindings();
+      renderTicker();
+      status.textContent = `Deleted ${result.removed} local finding${result.removed === 1 ? "" : "s"}.`;
+      document.getElementById(allFindings.length ? "clearBtn" : "searchBox").focus();
+    } catch {
+      error.textContent = "Could not confirm deletion. Reload to check local history before retrying.";
+    } finally {
+      confirm.disabled = cancel.disabled = age.disabled = false;
+    }
+  };
+  preview();
+  dialog.showModal();
 }

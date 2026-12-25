@@ -100,7 +100,11 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return true;
   }
   if (request.type === "getFindings") {
-    getFindings().then((findings) => sendResponse({ findings }));
+    getFindings().then((findings) => sendResponse({ findings }), () => sendResponse({ ok: false }));
+    return true;
+  }
+  if (request.type === "getFindingCount") {
+    getFindings().then((findings) => sendResponse({ count: findings.length }), () => sendResponse({ ok: false }));
     return true;
   }
   if (request.type === "addKeyword") {
@@ -111,16 +115,8 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     enqueue(() => removeKeyword(request.keyword)).then(() => sendResponse({ ok: true }));
     return true;
   }
-  if (request.type === "removeFinding") {
-    enqueue(() => removeFinding(request.findingId)).then(() => sendResponse({ ok: true }));
-    return true;
-  }
-  if (request.type === "clearFindings") {
-    enqueue(() => clearFindings()).then(() => sendResponse({ ok: true }));
-    return true;
-  }
-  if (request.type === "exportFindings") {
-    getFindings().then((findings) => sendResponse({ findings }));
+  if (request.type === "removeFindings") {
+    enqueue(() => removeFindings(request.ids)).then(sendResponse, () => sendResponse({ ok: false }));
     return true;
   }
 });
@@ -174,14 +170,16 @@ async function saveFinding(finding) {
   chrome.action.setBadgeBackgroundColor({ color: "#e74c3c" });
 }
 
-async function removeFinding(findingId) {
+async function removeFindings(ids) {
+  if (!Array.isArray(ids) || !ids.length || ids.length > MAX_FINDINGS ||
+      ids.some((id) => typeof id !== "string" || !id)) return { ok: false };
+  const selected = new Set(ids);
   const findings = await getFindings();
-  const updated = findings.filter((f) => f.id !== findingId);
+  const matches = findings.filter((f) => selected.has(f.id));
+  const removed = matches.length;
+  if (new Set(matches.map((f) => f.id)).size !== removed) return { ok: false };
+  const updated = findings.filter((f) => !selected.has(f.id));
   await chrome.storage.local.set({ [FINDINGS_KEY]: updated });
   chrome.action.setBadgeText({ text: updated.length > 0 ? String(updated.length) : "" });
-}
-
-async function clearFindings() {
-  await chrome.storage.local.set({ [FINDINGS_KEY]: [] });
-  chrome.action.setBadgeText({ text: "" });
+  return { ok: true, removed };
 }

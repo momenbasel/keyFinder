@@ -81,6 +81,7 @@ async function renderKeywords() {
     removeBtn.className = "keyword-remove";
     removeBtn.textContent = "×";
     removeBtn.title = `Remove "${kw}"`;
+    removeBtn.setAttribute("aria-label", removeBtn.title);
     removeBtn.addEventListener("click", () => handleRemoveKeyword(kw));
 
     li.appendChild(label);
@@ -90,10 +91,14 @@ async function renderKeywords() {
 }
 
 async function renderStats() {
-  const response = await chrome.runtime.sendMessage({ type: "getFindings" });
-  const findings = response.findings || [];
-  lastFindings = findings.length;
-  setNumber(document.getElementById("findingCount"), findings.length);
+  const response = await chrome.runtime.sendMessage({ type: "getFindingCount" });
+  if (!Number.isInteger(response?.count)) {
+    lastFindings = "unknown";
+    showError("Could not read the number of saved findings.");
+    return;
+  }
+  lastFindings = response.count;
+  setNumber(document.getElementById("findingCount"), lastFindings);
   if (termBooted) updateTermLine(false);
 }
 

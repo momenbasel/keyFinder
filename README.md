@@ -68,8 +68,8 @@ Additionally, **Shannon entropy analysis** is applied to detect random high-entr
 - **Per-tab alert badge** - Red-dot icon overlay when a tab has findings
 - **Custom keywords** - Add your own search terms to scan for (validated, 50 max)
 - **Ops-console dashboard** - Flat terminal UI: severity-sorted findings, click-to-filter severity tiles, latest-finding ticker, and live search (`/` focuses, `Esc` clears)
-- **One-click triage** - Click any match chip to copy the secret, relative timestamps with absolute on hover, per-finding delete
-- **Export** - Download filtered findings as JSON or CSV (with formula-injection sanitiser)
+- **Screen privacy** - Matches, patterns, domains and URLs stay hidden by default. Temporary visibility ends after 30 seconds or when the window loses focus. Copies and downloads are disabled while hidden.
+- **Local history** - Review the count before deleting individual findings or clearing older entries. Newly arrived findings stay on the device.
 - **Hardened bridge** - Per-page nonce on MAIN <-> ISOLATED CustomEvent channel
 - **Bounded storage** - 5000-finding cap with FIFO eviction; serialised writes across tabs
 - **Low footprint** - Minimal CPU and memory usage
@@ -106,7 +106,9 @@ git clone https://github.com/momenbasel/keyFinder.git
 3. Click the **extension icon** to see stats and manage keywords
 4. Click **View Findings** to open the full results dashboard
 5. **Filter** by severity, provider, or type - or click a severity tile to filter instantly; press `/` to search
-6. **Export** findings as JSON or CSV for reporting
+6. Use **Clear history** to review entries older than 24 hours, 7 days or 30 days, or all loaded entries. This includes rows hidden by filters. Deletion is permanent.
+
+Screen privacy only changes what appears in the console. Local storage, previous downloads and clipboard contents can still contain sensitive data. Use **Hide now** before sharing your screen.
 
 ## Adding Custom Keywords
 

@@ -22,20 +22,20 @@
       <div class="header-actions">
         <div class="search-wrap">
           <span class="search-glyph" aria-hidden="true">&#9906;</span>
-          <input type="text" id="searchBox" placeholder="search findings…" autocomplete="off" spellcheck="false">
+          <input type="text" id="searchBox" aria-label="Search visible fields" placeholder="Search visible fields" autocomplete="off" spellcheck="false">
           <kbd class="kbd" title="Press / to focus search">/</kbd>
         </div>
         <div class="btn-group">
-          <button id="exportJsonBtn" class="btn btn-secondary" title="Download filtered findings as JSON">&darr; JSON</button>
-          <button id="exportCsvBtn" class="btn btn-secondary" title="Download filtered findings as CSV">&darr; CSV</button>
-          <button id="clearBtn" class="btn btn-danger" title="Remove all findings">&times; Clear</button>
+          <button id="exportJsonBtn" class="btn btn-secondary" title="JSON includes sensitive data" disabled>&darr; JSON</button>
+          <button id="exportCsvBtn" class="btn btn-secondary" title="CSV includes sensitive data" disabled>&darr; CSV</button>
+          <button id="clearBtn" class="btn btn-danger" aria-haspopup="dialog" disabled>Clear history…</button>
         </div>
       </div>
     </div>
     <div class="header-row header-row-filters">
       <div class="filter-group">
         <label class="filter">
-          <span class="filter-label">sev</span>
+          <span class="filter-label">Severity</span>
           <select id="severityFilter">
             <option value="all">all</option>
             <option value="critical">critical</option>
@@ -57,10 +57,22 @@
           </select>
         </label>
       </div>
-      <div class="meta-line" id="metaLine"></div>
+      <div class="meta-line" id="metaLine" role="status"></div>
     </div>
   </header>
 
+  <section class="privacy-bar" aria-label="Screen privacy">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+      <path d="M12 2 3 6v6c0 5 5 8 9 10 4-2 9-5 9-10V6z"/>
+      <path d="m8 12 3 3 5-6"/>
+    </svg>
+    <div role="status">
+      <strong id="privacyTitle">Sensitive details hidden</strong>
+      <p id="privacyNote">Matches, patterns, domains and URLs are hidden. Copy and downloads are off.</p>
+    </div>
+    <button id="privacyBtn" class="btn btn-secondary" aria-describedby="privacyNote" disabled>Reveal for 30s</button>
+  </section>
+  <p id="historyStatus" role="status"></p>
   <div class="stats-bar" id="statsBar"></div>
 
   <div class="ticker" id="ticker" hidden>
@@ -73,23 +85,25 @@
     <div class="table-shell titled">
       <span class="titled-label">findings.log</span>
       <span class="titled-meta" id="shellMeta"></span>
-      <table class="findings-table">
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Findings">
+      <table class="findings-table masked">
         <thead>
           <tr>
             <th>#</th>
             <th>Severity</th>
             <th>Provider</th>
-            <th>Pattern</th>
-            <th>Match</th>
+            <th class="sensitive">Pattern</th>
+            <th class="sensitive">Match</th>
             <th>Type</th>
-            <th>Domain</th>
-            <th>Source</th>
+            <th class="sensitive">Domain</th>
+            <th class="sensitive">Source</th>
             <th>Time</th>
-            <th></th>
+            <th class="td-actions">Actions</th>
           </tr>
         </thead>
         <tbody id="findingsBody"></tbody>
       </table>
+      </div>
       <div id="emptyState" class="empty-state" hidden>
         <svg class="empty-radar" viewBox="0 0 72 72" aria-hidden="true">
           <circle cx="36" cy="36" r="30" class="er-ring"/>
@@ -101,8 +115,7 @@
           <circle cx="36" cy="36" r="2.5" class="er-core"/>
         </svg>
         <p class="empty-title" id="emptyTitle">No findings yet</p>
-        <p class="empty-copy" id="emptyCopy">KeyFinder passively scans every page you visit. Browse around — leaked keys, tokens and credentials will surface here.</p>
-        <p class="empty-hint">tip · add custom keywords from the extension popup</p>
+        <p class="empty-copy" id="emptyCopy"></p>
       </div>
     </div>
     <footer class="page-footer">
@@ -114,6 +127,24 @@
     </footer>
   </main>
 
+  <dialog id="historyDialog" aria-labelledby="historyTitle" aria-describedby="historyNote">
+    <h2 id="historyTitle">Clear history</h2>
+    <label class="filter" id="historyRange">
+      <span class="filter-label">Delete</span>
+      <select id="historyAge">
+        <option value="30">Older than 30 days</option>
+        <option value="7">Older than 7 days</option>
+        <option value="1">Older than 24 hours</option>
+        <option value="all">All loaded findings</option>
+      </select>
+    </label>
+    <p id="historyNote" aria-live="polite"></p>
+    <p id="historyError" role="alert"></p>
+    <div class="btn-group">
+      <button id="historyCancel" class="btn btn-secondary" autofocus>Cancel</button>
+      <button id="historyConfirm" class="btn btn-danger">Delete</button>
+    </div>
+  </dialog>
   <script src="js/results.js"></script>
 </body>
 </html>

@@ -38,13 +38,14 @@
       <input
         type="text"
         id="keywordInput"
+        aria-label="Custom keyword"
         placeholder="add keyword, e.g. api_key"
         autocomplete="off"
         spellcheck="false"
       >
       <button type="submit" id="addBtn">Add</button>
     </form>
-    <div id="errorMsg" class="error-msg" hidden></div>
+    <div id="errorMsg" class="error-msg" role="alert" hidden></div>
     <ul id="keywordList" class="keyword-list"></ul>
   </section>
 
